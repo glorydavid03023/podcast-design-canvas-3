@@ -221,6 +221,27 @@
       reader.readAsText(file);
     });
   }
+  // Import caption text (from a file or the paste box) onto the episode, report
+  // the result, and jump the timeline onto the first cue so the caption is
+  // immediately visible over the composed preview (mirrors the b-roll image).
+  function applyCaptionText(text, sourceLabel) {
+    const result = C.importVTT(episode, text);
+    if (!result.ok) {
+      showCaptionError(result.error);
+      setCaptionStatus("");
+      return false;
+    }
+    showCaptionError("");
+    setCaptionStatus(result.count + " caption cue" + (result.count === 1 ? "" : "s") + " imported" + (sourceLabel ? " from " + sourceLabel : "") + ".");
+    const cues = C.listCaptions(episode);
+    if (cues.length && canCompose(episode)) {
+      const c0 = cues[0];
+      preview.seekTo(Math.min(c0.end - 0.05, c0.start + Math.max(0.1, (c0.end - c0.start) / 2)));
+    } else {
+      preview.drawFrame();
+    }
+    return true;
+  }
   $("caption-file").addEventListener("change", async function () {
     const file = $("caption-file").files && $("caption-file").files[0];
     if (!file) return;
@@ -233,24 +254,17 @@
       $("caption-file").value = "";
       return;
     }
-    const result = C.importVTT(episode, text);
-    if (!result.ok) {
-      showCaptionError(result.error);
+    if (applyCaptionText(text, file.name)) $("caption-text").value = text;
+    $("caption-file").value = "";
+  });
+  $("caption-load").addEventListener("click", function () {
+    const text = $("caption-text").value;
+    if (!text.trim()) {
+      showCaptionError("Paste WebVTT caption text (or upload a .vtt file) first.");
       setCaptionStatus("");
-      $("caption-file").value = "";
       return;
     }
-    showCaptionError("");
-    setCaptionStatus(result.count + " caption cue" + (result.count === 1 ? "" : "s") + " imported from " + file.name + ".");
-    // Jump the timeline onto the first cue so the imported caption is immediately
-    // visible over the composed preview (mirrors the b-roll image behavior).
-    const cues = C.listCaptions(episode);
-    if (cues.length && canCompose(episode)) {
-      const c0 = cues[0];
-      preview.seekTo(Math.min(c0.end - 0.05, c0.start + Math.max(0.1, (c0.end - c0.start) / 2)));
-    } else {
-      preview.drawFrame();
-    }
+    applyCaptionText(text, "pasted text");
   });
 
   // Scrub bar: jump the shared preview timeline to any time — scheduled
@@ -435,6 +449,7 @@
     showMomentError("");
     renderMomentList();
     $("caption-file").value = "";
+    $("caption-text").value = "";
     setCaptionStatus("");
     showCaptionError("");
 

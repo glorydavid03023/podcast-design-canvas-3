@@ -2,9 +2,11 @@
 // Drives the shipped app in headless Chrome and proves the transcript caption
 // import workflow end to end: upload two generated speaker WebM videos (solid
 // red host / solid green guest, ~8s, with audio) through the normal Host and
-// Guest controls, enter social links, choose Split, then upload a generated
-// WebVTT file (two timed cues: 0:00-0:03 and 0:04-0:07) through the real caption
-// input. It verifies, by sampling canvas pixels in the centered lower caption
+// Guest controls, enter social links, choose Split, then load a WebVTT transcript
+// (two timed cues: 0:00-0:03 and 0:04-0:07) through BOTH real caption inputs — a
+// realistic exported .vtt file (BOM + cue settings + no ids) via the file input,
+// and plain WebVTT typed into the paste box + Load button. It verifies, by
+// sampling canvas pixels in the centered lower caption
 // band, that during playback and while scrubbing the caption appears ONLY inside
 // each cue's range (and not in the 3-4s gap); that switching to Stack and
 // Spotlight and applying a saved custom template keeps the captions rendering
@@ -156,15 +158,24 @@ const browserExpression = `
     "shipped caption/scrub/export controls should exist");
 
   // Model semantics: [start, end) activation — start inclusive, end exclusive.
-  const VTT = [
+  const BOM = String.fromCharCode(0xFEFF);
+  // A realistic exported .vtt: UTF-8 BOM, cue settings after the end time, and no
+  // cue identifier lines — the shapes a real transcript tool actually produces.
+  const FILE_VTT = [
+    BOM + "WEBVTT", "",
+    "00:00:00.000 --> 00:00:03.000 line:85%", "WELCOME CAPTION", "",
+    "00:00:04.000 --> 00:00:07.000 align:center", "SECOND CAPTION", "",
+  ].join("\\n");
+  // Plain WebVTT a creator would paste into the text box.
+  const PASTE_VTT = [
     "WEBVTT", "",
-    "1", "00:00:00.000 --> 00:00:03.000", "WELCOME CAPTION", "",
-    "2", "00:00:04.000 --> 00:00:07.000", "SECOND CAPTION", "",
+    "00:00:00.000 --> 00:00:03.000", "WELCOME CAPTION", "",
+    "00:00:04.000 --> 00:00:07.000", "SECOND CAPTION", "",
   ].join("\\n");
   {
     const scratch = window.PDC.episode.createEpisode({});
-    const res = window.PDC.captions.importVTT(scratch, VTT);
-    assert(res.ok && res.count === 2, "importVTT should parse two cues from the WebVTT");
+    const res = window.PDC.captions.importVTT(scratch, FILE_VTT);
+    assert(res.ok && res.count === 2, "importVTT should parse two cues from a BOM/settings/no-id WebVTT");
     const at = (t) => window.PDC.captions.activeCaption(scratch, t);
     assert(at(0) === "WELCOME CAPTION", "caption active at exactly its start (inclusive)");
     assert(at(2.9) === "WELCOME CAPTION" && at(3) === "", "end boundary exclusive");
@@ -195,12 +206,24 @@ const browserExpression = `
   document.querySelector('[data-preset="split"]').click();
   await waitFor(() => stage().dataset.preset === "split", "Split preset should be active");
 
-  // Upload the WebVTT transcript through the real caption input.
-  const vttFile = new File([VTT], "episode.vtt", { type: "text/vtt" });
+  // (a) FILE PATH: upload a realistic exported .vtt (BOM + cue settings + no ids)
+  // through the real file input and confirm it imports without a rejection.
+  const vttFile = new File([FILE_VTT], "episode.vtt", { type: "text/vtt" });
   uploadTo(document.querySelector("#caption-file"), vttFile);
-  await waitFor(() => /imported/i.test(document.querySelector("#caption-status").textContent || ""), "caption status should confirm the import", 200);
+  await waitFor(() => /imported/i.test(document.querySelector("#caption-status").textContent || ""), "file upload should import cues, not reject", 200);
+  assert(/2 caption/i.test(document.querySelector("#caption-status").textContent || ""), "file upload should report two cues");
   const err = document.querySelector("#caption-error");
-  assert(err.hidden || !err.textContent.trim(), "no caption error should be shown for a valid WebVTT");
+  assert(err.hidden || !err.textContent.trim(), "no caption error should be shown for a valid WebVTT file");
+
+  // (b) PASTE PATH: type WebVTT into the paste box and click Load — the path a
+  // probe that can 'fill' text (but not synthesize a .vtt file) drives. The full
+  // downstream verification below runs against the captions loaded this way.
+  const capText = document.querySelector("#caption-text");
+  capText.value = PASTE_VTT;
+  capText.dispatchEvent(new Event("input", { bubbles: true }));
+  document.querySelector("#caption-load").click();
+  await waitFor(() => /pasted text/i.test(document.querySelector("#caption-status").textContent || ""), "pasted WebVTT text should import cues", 200);
+  assert((document.querySelector("#caption-error").hidden), "no caption error should be shown for valid pasted WebVTT");
   // Import jumps the timeline onto the first cue, so the caption should be visible now.
   await waitFor(() => capShown() && stage().dataset.caption === "1", "imported caption should render immediately over the preview", 120);
 

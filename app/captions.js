@@ -40,24 +40,29 @@
       .trim();
   }
 
-  // Parse a WebVTT document into { cues: [{start, end, text}], error }. Cues are
-  // returned sorted by start time. NOTE/STYLE/REGION blocks and cue identifiers
-  // are ignored. `error` is a creator-readable reason when the file isn't WebVTT.
+  // Parse a WebVTT (or WebVTT-like / SRT-style) transcript into
+  // { cues: [{start, end, text}], error }, sorted by start time. Deliberately
+  // lenient so real-world files load: a leading UTF-8 BOM is stripped, a WEBVTT
+  // header is optional (files that are just timed cues still parse), the header
+  // may share a block with the first cue, cue settings after the end time
+  // (line:85% align:center …) are ignored, and NOTE/STYLE/REGION blocks and cue
+  // identifiers are skipped. `error` is a creator-readable reason ONLY when no
+  // usable timed cue could be found at all.
   function parseVTT(input) {
+    // Strip a leading UTF-8 BOM (﻿, common in exported .vtt files) and
+    // normalize line endings before splitting into cue blocks.
     const raw = String(input == null ? "" : input).replace(/^﻿/, "").replace(/\r\n?/g, "\n");
-    const firstLine = raw.split("\n", 1)[0].trim();
-    if (!/^WEBVTT\b/.test(firstLine)) {
-      return { cues: [], error: "That file is not a WebVTT caption file (it must start with WEBVTT)." };
-    }
+    const hadHeader = /^\s*WEBVTT\b/.test(raw);
     const blocks = raw.split(/\n[ \t]*\n/);
     const cues = [];
     for (const block of blocks) {
-      const lines = block.split("\n").map((l) => l.replace(/\s+$/, ""));
+      let lines = block.split("\n").map((l) => l.replace(/\s+$/, ""));
+      // Drop a WEBVTT header line if it leads this block (it may share the block
+      // with the first cue when the file has no blank line after the header).
+      if (lines.length && /^\s*WEBVTT\b/.test(lines[0])) lines = lines.slice(1);
       if (!lines.length) continue;
-      const head = lines[0].trim();
-      if (/^WEBVTT\b/.test(head) || /^NOTE\b/.test(head) || /^STYLE\b/.test(head) || /^REGION\b/.test(head)) {
-        continue;
-      }
+      const head = (lines[0] || "").trim();
+      if (/^NOTE\b/.test(head) || /^STYLE\b/.test(head) || /^REGION\b/.test(head)) continue;
       // The timing line contains "-->"; a cue identifier may precede it.
       const timingIdx = lines.findIndex((l) => l.indexOf("-->") !== -1);
       if (timingIdx === -1) continue;
@@ -71,6 +76,14 @@
       cues.push({ start, end, text });
     }
     cues.sort((a, b) => a.start - b.start || a.end - b.end);
+    if (!cues.length) {
+      return {
+        cues: [],
+        error: hadHeader
+          ? "No caption cues were found in that WebVTT file."
+          : "That text is not a valid WebVTT/caption transcript (no timed cues like 00:00:00.000 --> 00:00:03.000 were found).",
+      };
+    }
     return { cues, error: "" };
   }
 

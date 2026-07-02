@@ -118,12 +118,17 @@
         </div>
 
         <h2 class="step-title"><span class="num">5</span> Import captions</h2>
-        <p class="hint">Upload a WebVTT (.vtt) transcript. Captions appear over the composed preview — and the exported video — at each cue's time, on any preset or saved layout.</p>
+        <p class="hint">Upload a WebVTT (.vtt) transcript, or paste caption text below. Captions appear over the composed preview — and the exported video — at each cue's time, on any preset or saved layout.</p>
         <div class="captions" id="captions">
           <label class="caption-upload">
             <span>Upload WebVTT captions</span>
-            <input id="caption-file" type="file" accept=".vtt,text/vtt" aria-label="Upload WebVTT caption file" />
+            <input id="caption-file" type="file" accept=".vtt,.txt,text/vtt,text/plain" aria-label="Upload WebVTT caption file" />
           </label>
+          <label class="caption-paste">
+            <span>…or paste WebVTT / transcript text</span>
+            <textarea id="caption-text" rows="4" placeholder="WEBVTT&#10;&#10;00:00:00.000 --> 00:00:03.000&#10;Welcome to the show&#10;&#10;00:00:04.000 --> 00:00:07.000&#10;Today's topic" aria-label="Paste WebVTT caption text" autocomplete="off"></textarea>
+          </label>
+          <button id="caption-load" type="button">Load captions</button>
           <p class="caption-status" id="caption-status" aria-live="polite"></p>
           <p class="caption-error" id="caption-error" role="alert" hidden></p>
         </div>

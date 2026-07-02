@@ -52,10 +52,36 @@ test("parseVTT ignores NOTE/STYLE blocks and cue identifiers, tolerates CRLF", (
   assert.deepEqual(cues[0], { start: 1, end: 2, text: "Hi there" });
 });
 
-test("parseVTT rejects a non-WebVTT file with a readable reason", () => {
+test("parseVTT leniently accepts headerless / SRT-like cues (no WEBVTT line)", () => {
   const { cues, error } = C.parseVTT("1\n00:00:01.000 --> 00:00:02.000\nHi\n");
+  assert.equal(error, "");
+  assert.deepEqual(cues, [{ start: 1, end: 2, text: "Hi" }]);
+  // SRT-style comma millis, no header, blank-separated.
+  const srt = C.parseVTT("1\n00:00:01,000 --> 00:00:03,000\nComma millis\n");
+  assert.deepEqual(srt.cues, [{ start: 1, end: 3, text: "Comma millis" }]);
+});
+
+test("parseVTT accepts a cue in the same block as the WEBVTT header (no blank line)", () => {
+  const { cues, error } = C.parseVTT("WEBVTT\n00:00:01.000 --> 00:00:04.000\nRight after header\n");
+  assert.equal(error, "");
+  assert.deepEqual(cues, [{ start: 1, end: 4, text: "Right after header" }]);
+});
+
+test("parseVTT ignores cue settings after the end timestamp", () => {
+  const { cues } = C.parseVTT("WEBVTT\n\n00:00:01.000 --> 00:00:04.000 line:85% align:center\nPositioned\n");
+  assert.deepEqual(cues, [{ start: 1, end: 4, text: "Positioned" }]);
+});
+
+test("parseVTT strips a leading UTF-8 BOM before the header", () => {
+  const { cues, error } = C.parseVTT("﻿WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nBom cue\n");
+  assert.equal(error, "");
+  assert.equal(cues.length, 1);
+});
+
+test("parseVTT rejects text with no timed cues at all", () => {
+  const { cues, error } = C.parseVTT("just some notes\nno timings here at all\n");
   assert.equal(cues.length, 0);
-  assert.match(error, /WEBVTT/);
+  assert.match(error, /no timed cues/i);
 });
 
 test("parseVTT drops cues with non-positive or unparseable ranges", () => {

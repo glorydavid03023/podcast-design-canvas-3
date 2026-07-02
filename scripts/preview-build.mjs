@@ -48,8 +48,8 @@ if (!html.includes('id="moment-image"')) {
   console.error("preview-build: index.html must declare the b-roll PNG upload input");
   process.exit(1);
 }
-if (!html.includes('id="caption-file"')) {
-  console.error("preview-build: index.html must declare the WebVTT caption upload input");
+if (!html.includes('id="caption-file"') || !html.includes('id="caption-text"')) {
+  console.error("preview-build: index.html must declare the WebVTT caption upload input and paste box");
   process.exit(1);
 }
 if (/type=["']module["']/.test(html)) {
