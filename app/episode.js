@@ -21,6 +21,10 @@
       // timeline — managed by app/moments.js, kept here so they belong to the
       // episode and survive preset/template switches.
       moments: [],
+      // Imported transcript caption cues ([{start, end, text}]) — managed by
+      // app/captions.js, kept here so they belong to the episode and survive
+      // preset/template switches (and are cleared by "start new episode").
+      captions: [],
       audioQuality: {
         leveling: "balanced",
         clarity: "balanced",

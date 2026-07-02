@@ -199,6 +199,60 @@
     }
   });
 
+  // Captions: import a creator-supplied WebVTT transcript. Cues live on the
+  // episode model, so they survive preset and template switches; the preview
+  // draws whichever cue is active each frame (and export records that canvas,
+  // so the captions are burned into the output at the same times).
+  const C = PDC.captions;
+  function showCaptionError(message) {
+    const el = $("caption-error");
+    el.textContent = message || "";
+    el.hidden = !message;
+  }
+  function setCaptionStatus(message) {
+    $("caption-status").textContent = message || "";
+  }
+  async function readFileText(file) {
+    if (typeof file.text === "function") return file.text();
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || "")); };
+      reader.onerror = function () { reject(reader.error || new Error("Could not read the file.")); };
+      reader.readAsText(file);
+    });
+  }
+  $("caption-file").addEventListener("change", async function () {
+    const file = $("caption-file").files && $("caption-file").files[0];
+    if (!file) return;
+    let text;
+    try {
+      text = await readFileText(file);
+    } catch (e) {
+      showCaptionError("That caption file could not be read.");
+      setCaptionStatus("");
+      $("caption-file").value = "";
+      return;
+    }
+    const result = C.importVTT(episode, text);
+    if (!result.ok) {
+      showCaptionError(result.error);
+      setCaptionStatus("");
+      $("caption-file").value = "";
+      return;
+    }
+    showCaptionError("");
+    setCaptionStatus(result.count + " caption cue" + (result.count === 1 ? "" : "s") + " imported from " + file.name + ".");
+    // Jump the timeline onto the first cue so the imported caption is immediately
+    // visible over the composed preview (mirrors the b-roll image behavior).
+    const cues = C.listCaptions(episode);
+    if (cues.length && canCompose(episode)) {
+      const c0 = cues[0];
+      preview.seekTo(Math.min(c0.end - 0.05, c0.start + Math.max(0.1, (c0.end - c0.start) / 2)));
+    } else {
+      preview.drawFrame();
+    }
+  });
+
   // Scrub bar: jump the shared preview timeline to any time — scheduled
   // moments show or hide immediately to match the scrubbed position.
   const scrubEl = $("scrub");
@@ -380,6 +434,9 @@
     $("moment-end").value = "";
     showMomentError("");
     renderMomentList();
+    $("caption-file").value = "";
+    setCaptionStatus("");
+    showCaptionError("");
 
     $("export-progress").hidden = true;
     $("export-bar").style.width = "0%";
