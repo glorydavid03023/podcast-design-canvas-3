@@ -85,6 +85,64 @@
     });
   });
 
+  // Riverside-style link import: paste a share link whose synced speaker tracks
+  // are embedded as self-contained data: URLs, then populate the Host/Guest 1/
+  // Guest 2 buckets by loading each track into the normal upload flow (so
+  // preview/export work identically). Loading is offline (data:/blob:) and every
+  // fetch is time-boxed, so a bad or remote link surfaces a visible, recoverable
+  // error instead of hanging — and never wipes the current setup.
+  const LI = PDC.linkImport;
+  function showLinkError(message) {
+    const el = $("riverside-error");
+    el.textContent = message || "";
+    el.hidden = !message;
+  }
+  function setLinkStatus(message) {
+    $("riverside-status").textContent = message || "";
+  }
+  function fetchWithTimeout(url, ms) {
+    return Promise.race([
+      fetch(url),
+      new Promise(function (_, reject) { setTimeout(function () { reject(new Error("timeout")); }, ms); }),
+    ]);
+  }
+  async function loadTrack(track) {
+    // data:/blob: resolve with no network; remote URLs are attempted but bounded.
+    const resp = await fetchWithTimeout(track.url, 8000);
+    if (!resp || !resp.ok) throw new Error("unreachable");
+    const blob = await resp.blob();
+    if (!blob || !blob.size) throw new Error("empty");
+    const file = new File([blob], track.bucket + "-track.webm", { type: blob.type || "video/webm" });
+    return ingestFile(track.bucket, file);
+  }
+  async function importFromLink(link) {
+    const parsed = LI.parseRiversideLink(link);
+    if (!parsed.ok) {
+      showLinkError(parsed.error);
+      setLinkStatus("");
+      return;
+    }
+    showLinkError("");
+    setLinkStatus("Importing " + parsed.tracks.length + " speaker track" + (parsed.tracks.length === 1 ? "" : "s") + " from the link…");
+    let loaded = 0;
+    for (const track of parsed.tracks) {
+      try { if (await loadTrack(track)) loaded++; }
+      catch (e) { /* skip a track that cannot be loaded */ }
+    }
+    if (!loaded) {
+      showLinkError(parsed.remote
+        ? "The link's speaker tracks are remote URLs that can't be loaded offline. Use a link with tracks embedded as data: URLs."
+        : "The link's speaker tracks could not be loaded.");
+      setLinkStatus("");
+      return;
+    }
+    afterMediaChange();
+    setLinkStatus("Imported " + loaded + " speaker track" + (loaded === 1 ? "" : "s") + " from the link into the speaker buckets.");
+  }
+  $("riverside-import").addEventListener("click", function () {
+    importFromLink($("riverside-link").value);
+  });
+
   // Timed visual moments: type + text + start/end times, listed with remove
   // controls. Moments live on the episode model, so they survive preset and
   // template switches; the preview draws whichever are active each frame.
@@ -459,6 +517,9 @@
     $("caption-text").value = "";
     setCaptionStatus("");
     showCaptionError("");
+    $("riverside-link").value = "";
+    setLinkStatus("");
+    showLinkError("");
     renderMomentList();
 
     $("export-progress").hidden = true;

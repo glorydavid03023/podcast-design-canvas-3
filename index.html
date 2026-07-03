@@ -19,6 +19,20 @@
         <h2 class="step-title"><span class="num">1</span> Upload speaker videos</h2>
         <p class="hint">Upload a local video for each speaker and add a social link so derived names appear in the preview. Add at least Host and Guest 1.</p>
 
+        <!-- Import synced speaker tracks from a Riverside-style share link. The link
+             embeds each track as a self-contained data: URL, so import stays local
+             and offline (no Riverside sign-in or cloud fetch). -->
+        <div class="link-import" id="link-import">
+          <label class="link-import-field">
+            <span>Or import a Riverside-style episode link (synced speaker tracks embedded as data: URLs)</span>
+            <input id="riverside-link" type="text" placeholder="https://riverside.fm/e/EPISODE#pdc-tracks=[{&quot;bucket&quot;:&quot;host&quot;,&quot;url&quot;:&quot;data:video/webm;base64,...&quot;},{&quot;bucket&quot;:&quot;guest1&quot;,&quot;url&quot;:&quot;data:video/webm;base64,...&quot;}]" aria-label="Riverside-style episode link" autocomplete="off" />
+          </label>
+          <button id="riverside-import" type="button">Import from link</button>
+          <p class="link-import-hint hint">Tracks must be embedded as self-contained <code>data:</code> URLs (or in-page <code>blob:</code> URLs) — remote https:// / file:// tracks are not fetched.</p>
+          <p class="link-import-status" id="riverside-status" aria-live="polite"></p>
+          <p class="link-import-error" id="riverside-error" role="alert" hidden></p>
+        </div>
+
         <!-- Static bucket controls (never re-created by JS) so automated review can
              attach files and type social links through the normal product workflow. -->
         <div class="buckets" id="buckets" aria-label="Speaker assignments">
@@ -175,6 +189,7 @@
 
     <script src="app/presets.js"></script>
     <script src="app/episode.js"></script>
+    <script src="app/link-import.js"></script>
     <script src="app/moments.js"></script>
     <script src="app/moment-images.js"></script>
     <script src="app/captions.js"></script>
