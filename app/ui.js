@@ -85,6 +85,53 @@
     });
   });
 
+  // Riverside-style link import: paste a share link that references synced speaker
+  // track URLs, then populate the Host/Guest 1/Guest 2 buckets by fetching each
+  // track into the normal upload flow (so preview/export work identically). An
+  // invalid or unloadable link shows a recoverable error and never wipes the
+  // current setup.
+  const LI = PDC.linkImport;
+  function showLinkError(message) {
+    const el = $("riverside-error");
+    el.textContent = message || "";
+    el.hidden = !message;
+  }
+  function setLinkStatus(message) {
+    $("riverside-status").textContent = message || "";
+  }
+  async function importFromLink(link) {
+    const parsed = LI.parseRiversideLink(link);
+    if (!parsed.ok) {
+      showLinkError(parsed.error);
+      setLinkStatus("");
+      return;
+    }
+    showLinkError("");
+    setLinkStatus("Importing " + parsed.tracks.length + " speaker track" + (parsed.tracks.length === 1 ? "" : "s") + " from the link…");
+    let loaded = 0;
+    for (const track of parsed.tracks) {
+      try {
+        const resp = await fetch(track.url);
+        if (!resp || !resp.ok) continue;
+        const blob = await resp.blob();
+        const file = new File([blob], track.bucket + "-track.webm", { type: blob.type || "video/webm" });
+        if (ingestFile(track.bucket, file)) loaded++;
+      } catch (e) {
+        /* skip a track that cannot be fetched/decoded */
+      }
+    }
+    if (!loaded) {
+      showLinkError("The link's speaker tracks could not be loaded (they must be reachable media URLs).");
+      setLinkStatus("");
+      return;
+    }
+    afterMediaChange();
+    setLinkStatus("Imported " + loaded + " speaker track" + (loaded === 1 ? "" : "s") + " from the link.");
+  }
+  $("riverside-import").addEventListener("click", function () {
+    importFromLink($("riverside-link").value);
+  });
+
   // Timed visual moments: type + text + start/end times, listed with remove
   // controls. Moments live on the episode model, so they survive preset and
   // template switches; the preview draws whichever are active each frame.
@@ -459,6 +506,9 @@
     $("caption-text").value = "";
     setCaptionStatus("");
     showCaptionError("");
+    $("riverside-link").value = "";
+    setLinkStatus("");
+    showLinkError("");
     renderMomentList();
 
     $("export-progress").hidden = true;

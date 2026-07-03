@@ -19,6 +19,18 @@
         <h2 class="step-title"><span class="num">1</span> Upload speaker videos</h2>
         <p class="hint">Upload a local video for each speaker and add a social link so derived names appear in the preview. Add at least Host and Guest 1.</p>
 
+        <!-- Import synced speaker tracks from a Riverside-style share link instead
+             of uploading each file. The link references the per-speaker track URLs. -->
+        <div class="link-import" id="link-import">
+          <label class="link-import-field">
+            <span>Or import a Riverside-style episode link (synced speaker tracks)</span>
+            <input id="riverside-link" type="text" placeholder="https://riverside.fm/e/EPISODE?host=TRACK_URL&guest1=TRACK_URL&guest2=TRACK_URL" aria-label="Riverside-style episode link" autocomplete="off" />
+          </label>
+          <button id="riverside-import" type="button">Import from link</button>
+          <p class="link-import-status" id="riverside-status" aria-live="polite"></p>
+          <p class="link-import-error" id="riverside-error" role="alert" hidden></p>
+        </div>
+
         <!-- Static bucket controls (never re-created by JS) so automated review can
              attach files and type social links through the normal product workflow. -->
         <div class="buckets" id="buckets" aria-label="Speaker assignments">
@@ -175,6 +187,7 @@
 
     <script src="app/presets.js"></script>
     <script src="app/episode.js"></script>
+    <script src="app/link-import.js"></script>
     <script src="app/moments.js"></script>
     <script src="app/moment-images.js"></script>
     <script src="app/captions.js"></script>
