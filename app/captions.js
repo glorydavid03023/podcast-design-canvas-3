@@ -82,6 +82,82 @@
     return M ? M.listMoments(episode).filter((m) => m.type === "caption") : [];
   }
 
+  // --- Social-context spelling correction -------------------------------------
+  // The social links entered during setup derive real speaker names (app/
+  // episode.js). Auto-transcribed captions often mangle those names, so on
+  // import we normalize close misspellings of a known speaker name back to the
+  // derived spelling. Pure string work — no network, no third-party lookups.
+
+  function levenshtein(a, b) {
+    a = String(a); b = String(b);
+    const m = a.length, n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    let prev = new Array(n + 1);
+    for (let j = 0; j <= n; j++) prev[j] = j;
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      for (let j = 1; j <= n; j++) {
+        const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      }
+      prev = cur;
+    }
+    return prev[n];
+  }
+
+  // Is `token` a close misspelling of a known `name` (case-insensitive)? Kept
+  // conservative — same first letter, similar length, and a small edit distance —
+  // so ordinary caption words are never rewritten, only genuine name typos.
+  function isMisspelling(token, name) {
+    const t = token.toLowerCase();
+    const n = name.toLowerCase();
+    if (!t || n.length < 3 || t === n) return false;
+    if (t.charAt(0) !== n.charAt(0)) return false;
+    if (Math.abs(t.length - n.length) > 2) return false;
+    const d = levenshtein(t, n);
+    const maxD = n.length >= 6 ? 2 : 1;
+    return d > 0 && d <= maxD;
+  }
+
+  // Preserve the leading capitalization of the token being replaced.
+  function matchCase(sample, replacement) {
+    if (/^[A-Z]/.test(sample)) return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+    return replacement;
+  }
+
+  // Distinct speaker names derived from the episode's social links (not the
+  // generic "Host"/"Guest 1" fallbacks — only names a link actually produced).
+  function knownSpeakerNames(episode) {
+    const E = PDC.episode;
+    const P = PDC.presets;
+    if (!E || !P || !P.SPEAKER_BUCKETS) return [];
+    const out = [];
+    P.SPEAKER_BUCKETS.forEach((b) => {
+      const link = E.getSocialLink ? E.getSocialLink(episode, b) : "";
+      if (!link) return;
+      const name = E.speakerName(episode, b);
+      if (name && !out.includes(name)) out.push(name);
+    });
+    return out;
+  }
+
+  // Rewrite close misspellings of any known name in one line of caption text.
+  function correctNames(text, names) {
+    if (!names || !names.length) return text;
+    return String(text).replace(/[A-Za-z][A-Za-z'’]*/g, (token) => {
+      for (const name of names) {
+        if (isMisspelling(token, name)) return matchCase(token, name);
+      }
+      return token;
+    });
+  }
+
+  // Correct caption text against the episode's social-derived speaker names.
+  function correctCaptionText(episode, text) {
+    return correctNames(text, knownSpeakerNames(episode));
+  }
+
   // Import a WebVTT/SRT transcript as timed CAPTION MOMENTS on the episode.
   // Replaces any previously-imported caption moments (so re-importing is
   // idempotent) but leaves manual title/callout/image moments — and every other
@@ -97,11 +173,16 @@
     if (!M) return { ok: false, count: 0, error: "Moments system unavailable." };
     // Only replace previously-imported caption moments; keep all other moments.
     captionMoments(episode).forEach((m) => M.removeMoment(episode, m.id));
+    // Use social-context names (from Host/Guest links) to fix name misspellings.
+    const names = knownSpeakerNames(episode);
     let count = 0;
+    let corrected = 0;
     parsed.cues.forEach((c) => {
-      if (M.addMoment(episode, { type: "caption", text: c.text, start: c.start, end: c.end })) count++;
+      const text = correctNames(c.text, names);
+      if (text !== c.text) corrected++;
+      if (M.addMoment(episode, { type: "caption", text: text, start: c.start, end: c.end })) count++;
     });
-    return { ok: count > 0, count, error: count ? "" : "No usable caption cues were found." };
+    return { ok: count > 0, count, corrected, error: count ? "" : "No usable caption cues were found." };
   }
 
   PDC.captions = {
@@ -109,5 +190,8 @@
     parseTranscript,
     captionMoments,
     importCaptionMoments,
+    knownSpeakerNames,
+    correctCaptionText,
+    correctNames,
   };
 })();

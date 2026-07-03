@@ -231,7 +231,10 @@
       return false;
     }
     showCaptionError("");
-    setCaptionStatus(result.count + " caption moment" + (result.count === 1 ? "" : "s") + " imported" + (sourceLabel ? " from " + sourceLabel : "") + " — see the list below.");
+    const corrected = result.corrected
+      ? " (corrected speaker-name spelling in " + result.corrected + " cue" + (result.corrected === 1 ? "" : "s") + " from your social links)"
+      : "";
+    setCaptionStatus(result.count + " caption moment" + (result.count === 1 ? "" : "s") + " imported" + (sourceLabel ? " from " + sourceLabel : "") + corrected + " — see the list below.");
     renderMomentList();
     // Jump the timeline onto the first caption so it is immediately visible.
     const caps = C.captionMoments(episode);

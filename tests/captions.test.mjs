@@ -140,3 +140,55 @@ test("resetEpisode clears imported caption moments", () => {
   E.resetEpisode(ep, { title: "fresh" });
   assert.equal(C.captionMoments(ep).length, 0);
 });
+
+// --- Social-context spelling correction ---------------------------------------
+
+function epWithLinks() {
+  const ep = E.createEpisode({});
+  E.setSocialLink(ep, "host", "https://x.com/sarahchen");
+  E.setSocialLink(ep, "guest1", "https://x.com/mikejones");
+  return ep;
+}
+
+test("knownSpeakerNames derives names only from social links that are set", () => {
+  const ep = epWithLinks();
+  assert.deepEqual(C.knownSpeakerNames(ep).sort(), ["mikejones", "sarahchen"]);
+  const bare = E.createEpisode({}); // no links -> no known names (not "Host"/"Guest 1")
+  assert.deepEqual(C.knownSpeakerNames(bare), []);
+});
+
+test("correctNames fixes close misspellings and preserves casing", () => {
+  const names = ["sarahchen", "mikejones"];
+  assert.equal(C.correctNames("thanks sarahchan for joining", names), "thanks sarahchen for joining");
+  assert.equal(C.correctNames("Welcome Sarahchan and Mikejons", names), "Welcome Sarahchen and Mikejones");
+  assert.equal(C.correctNames("sarahchen is here", names), "sarahchen is here", "exact match unchanged");
+});
+
+test("correctNames is conservative: unrelated words are never rewritten", () => {
+  const names = ["sarahchen", "mikejones"];
+  // Different first letter, or too far / too different in length — left alone.
+  assert.equal(C.correctNames("the machine was there", names), "the machine was there");
+  assert.equal(C.correctNames("charging money now", names), "charging money now");
+  assert.equal(C.correctNames("microphones", names), "microphones", "too long / not a name typo");
+});
+
+test("importCaptionMoments corrects misspelled speaker names using social links", () => {
+  const ep = epWithLinks();
+  const vtt = [
+    "WEBVTT", "",
+    "00:00:00.000 --> 00:00:03.000", "Sarahchan kicks off the show", "",
+    "00:00:04.000 --> 00:00:07.000", "then Mikejons replies", "",
+  ].join("\n");
+  const result = C.importCaptionMoments(ep, vtt);
+  assert.equal(result.ok, true);
+  assert.equal(result.corrected, 2, "both cues had a name corrected");
+  const texts = C.captionMoments(ep).map((m) => m.text);
+  assert.deepEqual(texts, ["Sarahchen kicks off the show", "then Mikejones replies"]);
+});
+
+test("without social links, caption text is imported verbatim", () => {
+  const ep = E.createEpisode({});
+  const vtt = "WEBVTT\n\n00:00:00.000 --> 00:00:03.000\nSarahchan speaks";
+  C.importCaptionMoments(ep, vtt);
+  assert.deepEqual(C.captionMoments(ep).map((m) => m.text), ["Sarahchan speaks"], "no names known -> no correction");
+});
